@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest>
+  <remote name="sbot-gh" fetch="https://github.com/" />
+
+  <project name="sbot110/android_device_sony_dora" path="device/sony/dora" remote="sbot-gh" revision="Lineageos-23.2" clone-depth="1" />
+  <project name="sbot110/android_device_sony_tone-common" path="device/sony/tone-common" remote="sbot-gh" revision="Lineageos-23.2" clone-depth="1" />
+  <project name="sbot110/android_hardware_sony_thermanager" path="hardware/sony/thermanager" remote="sbot-gh" revision="Lineageos-23.2" clone-depth="1" />
+  <project name="sbot110/android_vendor_sony" path="vendor/sony" remote="sbot-gh" revision="Lineageos-23.2" clone-depth="1" />
+  <project name="sbot110/android_kernel_sony_msm8996" path="kernel/sony/msm8996-4.19" remote="sbot-gh" revision="kernel-4.19-701905467803253630" clone-depth="1" />
+</manifest>

@@ -1,0 +1,135 @@
+name: Build TWRP (twrp-12.1) for dora
+
+on:
+  workflow_dispatch:
+    inputs:
+      lunch_target:
+        description: "Lunch target"
+        required: true
+        default: "twrp_dora-eng"
+      kernel_config:
+        description: "Kernel 4.19 defconfig"
+        required: true
+        default: "tone_dora_defconfig"
+
+permissions:
+  contents: write
+
+jobs:
+  build-twrp:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+
+    steps:
+      - name: Checkout CI configuration repository
+        uses: actions/checkout@v4
+        with:
+          path: ci-config
+
+      - name: Maximize runner disk space
+        run: |
+          df -h
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/local/share/chromium
+          sudo docker image prune --all --force || true
+          sudo swapoff -a || true
+          sudo rm -f /mnt/swapfile || true
+          sudo apt-get clean
+          df -h
+
+      - name: Install Android & TWRP build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            bc bison build-essential ccache curl flex g++-multilib gcc-multilib \
+            git git-lfs gnupg gperf imagemagick lib32ncurses5-dev lib32readline-dev \
+            lib32z1-dev liblz4-tool libncurses5 libncurses5-dev libsdl1.2-dev \
+            libssl-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool \
+            squashfs-tools xsltproc zip zlib1g-dev python-is-python3 python3-mako
+
+      - name: Install repo tool
+        run: |
+          mkdir -p ~/.bin
+          curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o ~/.bin/repo
+          chmod a+x ~/.bin/repo
+          echo "$HOME/.bin" >> $GITHUB_PATH
+
+      - name: Configure Git identity
+        run: |
+          git config --global user.name "TWRP Builder"
+          git config --global user.email "builder@users.noreply.github.com"
+          git config --global color.ui false
+
+      - name: Restore ccache
+        uses: actions/cache@v4
+        with:
+          path: ~/.ccache
+          key: twrp-dora-twrp-12.1-${{ github.run_id }}
+          restore-keys: |
+            twrp-dora-twrp-12.1-
+
+      - name: Initialize & sync minimal-manifest-twrp (twrp-12.1)
+        run: |
+          mkdir -p ~/twrp
+          cd ~/twrp
+          repo init --depth=1 -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git -b twrp-12.1
+          repo sync -c --no-clone-bundle --no-tags --optimized-fetch --prune -j$(nproc --all)
+
+      - name: Clone Sony dora & Kernel 4.19 source trees
+        run: |
+          cd ~/twrp
+          mkdir -p .repo/local_manifests device/sony hardware/sony vendor kernel/sony
+          cp "$GITHUB_WORKSPACE/ci-config/local_manifests/roomservice.xml" .repo/local_manifests/roomservice.xml
+          git clone --depth=1 -b "Lineageos-23.2" "https://github.com/sbot110/android_device_sony_dora.git" "device/sony/dora"
+          git clone --depth=1 -b "Lineageos-23.2" "https://github.com/sbot110/android_device_sony_tone-common.git" "device/sony/tone-common"
+          git clone --depth=1 -b "Lineageos-23.2" "https://github.com/sbot110/android_hardware_sony_thermanager.git" "hardware/sony/thermanager"
+          git clone --depth=1 -b "Lineageos-23.2" "https://github.com/sbot110/android_vendor_sony.git" "vendor/sony"
+          git clone --depth=1 -b "kernel-4.19-701905467803253630" "https://github.com/sbot110/android_kernel_sony_msm8996.git" "kernel/sony/msm8996-4.19"
+
+      - name: Apply TWRP overlay & inline Kernel 4.19 patches
+        run: |
+          chmod +x "$GITHUB_WORKSPACE/ci-config/scripts/prepare_twrp_tree.sh"
+          bash "$GITHUB_WORKSPACE/ci-config/scripts/prepare_twrp_tree.sh" ~/twrp
+
+      - name: Compile TWRP (twrp_dora-eng) with Kernel 4.19
+        env:
+          ALLOW_MISSING_DEPENDENCIES: "true"
+          USE_CCACHE: "1"
+          CCACHE_EXEC: /usr/bin/ccache
+          TARGET_KERNEL_CONFIG: ${{ github.event.inputs.kernel_config || 'tone_dora_defconfig' }}
+        run: |
+          cd ~/twrp
+          ccache -M 10G
+          set +u
+          source build/envsetup.sh
+          lunch "${{ github.event.inputs.lunch_target || 'twrp_dora-eng' }}"
+          set -u
+          if command -v mka >/dev/null 2>&1; then
+            mka recoveryimage -j$(nproc --all)
+          else
+            m recoveryimage -j$(nproc --all)
+          fi
+
+      - name: Package recovery image
+        id: package
+        run: |
+          OUT_DIR=~/twrp/out/target/product/dora
+          mkdir -p "$GITHUB_WORKSPACE/output"
+          cp "$OUT_DIR/recovery.img" "$GITHUB_WORKSPACE/output/twrp-twrp-12.1-dora-k419.img"
+          sha256sum "$GITHUB_WORKSPACE/output/twrp-twrp-12.1-dora-k419.img" > "$GITHUB_WORKSPACE/output/recovery.sha256"
+          ls -lh "$GITHUB_WORKSPACE/output"
+
+      - name: Upload recovery.img artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: twrp-twrp-12.1-dora
+          path: output/*
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: success()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: twrp-dora-${{ github.run_number }}
+          name: TWRP twrp-12.1 for Sony Xperia X Performance (dora)
+          files: output/*
+          generate_release_notes: true

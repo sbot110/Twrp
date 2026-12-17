@@ -1,0 +1,21 @@
+# TWRP partition flags for Sony Xperia X Performance (dora)
+# Derived from tone-common/rootdir/etc/fstab.qcom (msm8996 A-only layout)
+
+# mount_point   fstype   device                                            flags
+/boot           emmc     /dev/block/bootdevice/by-name/boot
+/recovery       emmc     /dev/block/bootdevice/by-name/recovery            flags=backup=1
+/cache          ext4     /dev/block/bootdevice/by-name/cache               flags=wipeingui
+/system_root    ext4     /dev/block/bootdevice/by-name/system              flags=display="System";backup=0;wipeingui
+/system_image   emmc     /dev/block/bootdevice/by-name/system              flags=display="System Image";backup=1;flashimg=1
+/vendor         squashfs /dev/block/bootdevice/by-name/oem                 flags=display="Vendor (OEM)";backup=0
+/vendor_image   emmc     /dev/block/bootdevice/by-name/oem                 flags=display="Vendor Image";backup=1;flashimg=1
+/data           f2fs     /dev/block/bootdevice/by-name/userdata            flags=fileencryption=ice:aes-256-cts;encryptable=footer;length=-16384
+/persist        ext4     /dev/block/bootdevice/by-name/persist             flags=display="Persist";backup=1
+/firmware       vfat     /dev/block/bootdevice/by-name/modem               flags=display="Firmware";mounttodecrypt;fsflags=ro
+/bt_firmware    vfat     /dev/block/bootdevice/by-name/bluetooth           flags=display="Bluetooth";fsflags=ro
+/dsp            ext4     /dev/block/bootdevice/by-name/dsp                 flags=display="DSP";fsflags=ro
+/misc           emmc     /dev/block/bootdevice/by-name/misc
+
+# Removable storage
+/external_sd    auto     /dev/block/mmcblk1p1   /dev/block/mmcblk1         flags=display="MicroSD";storage;wipeingui;removable
+/usb_otg        auto     /dev/block/sda1        /dev/block/sda             flags=display="USB-OTG";storage;wipeingui;removable

@@ -1,0 +1,6 @@
+{
+  "name": "TWRP Build Studio — Sony Dora",
+  "description": "Веб-студия конфигурации и генератор GitHub Actions CI для сборки TWRP 12.1 под Sony Xperia X Performance (dora) с компиляцией ядра 4.19.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
