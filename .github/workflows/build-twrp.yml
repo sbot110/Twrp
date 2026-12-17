@@ -59,14 +59,6 @@ jobs:
           git config --global user.email "builder@users.noreply.github.com"
           git config --global color.ui false
 
-      - name: Restore ccache
-        uses: actions/cache@v4
-        with:
-          path: ~/.ccache
-          key: twrp-dora-twrp-12.1-${{ github.run_id }}
-          restore-keys: |
-            twrp-dora-twrp-12.1-
-
       - name: Initialize & sync minimal-manifest-twrp (twrp-12.1)
         run: |
           mkdir -p ~/twrp
@@ -93,12 +85,10 @@ jobs:
       - name: Compile TWRP (twrp_dora-eng) with Kernel 4.19
         env:
           ALLOW_MISSING_DEPENDENCIES: "true"
-          USE_CCACHE: "1"
-          CCACHE_EXEC: /usr/bin/ccache
           TARGET_KERNEL_CONFIG: ${{ github.event.inputs.kernel_config || 'tone_dora_defconfig' }}
         run: |
           cd ~/twrp
-          ccache -M 10G
+          unset USE_CCACHE CCACHE_EXEC CCACHE_DIR
           set +u
           source build/envsetup.sh
           lunch "${{ github.event.inputs.lunch_target || 'twrp_dora-eng' }}"

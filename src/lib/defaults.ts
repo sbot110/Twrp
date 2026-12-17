@@ -80,7 +80,7 @@ export const DEFAULT_BUILD_CONFIG: BuildConfigState = {
   defaultBrightness: 160,
   recoveryPartitionSize: 67108864,
   runnerCleanup: true,
-  useCcache: true,
+  useCcache: false,
   createGithubRelease: true,
   artifactRetentionDays: 30,
 };

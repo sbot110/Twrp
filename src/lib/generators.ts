@@ -402,7 +402,7 @@ ${
     ? `      - name: Restore ccache
         uses: actions/cache@v4
         with:
-          path: ~/.ccache
+          path: /tmp/ccache
           key: twrp-${codename}-${config.twrpBranch}-\${{ github.run_id }}
           restore-keys: |
             twrp-${codename}-${config.twrpBranch}-
@@ -431,12 +431,18 @@ ${stagingCloneLines}
       - name: Compile TWRP (${config.lunchTarget}) with Kernel 4.19
         env:
           ALLOW_MISSING_DEPENDENCIES: "${config.allowMissingDependencies ? 'true' : 'false'}"
-          USE_CCACHE: "${config.useCcache ? '1' : '0'}"
+${
+  config.useCcache
+    ? `          USE_CCACHE: "1"
           CCACHE_EXEC: /usr/bin/ccache
-          TARGET_KERNEL_CONFIG: \${{ github.event.inputs.kernel_config || '${config.kernelConfig}' }}
+          CCACHE_DIR: /tmp/ccache
+          CCACHE_TEMPDIR: /tmp/ccache/tmp
+`
+    : ''
+}          TARGET_KERNEL_CONFIG: \${{ github.event.inputs.kernel_config || '${config.kernelConfig}' }}
         run: |
           cd ~/twrp
-          ${config.useCcache ? 'ccache -M 10G' : ''}
+          ${config.useCcache ? 'mkdir -p /tmp/ccache/tmp && ccache -M 10G' : 'unset USE_CCACHE CCACHE_EXEC CCACHE_DIR'}
           set +u
           source build/envsetup.sh
           lunch "\${{ github.event.inputs.lunch_target || '${config.lunchTarget}' }}"
