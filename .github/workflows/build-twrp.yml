@@ -40,8 +40,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            bc bison build-essential ccache curl flex g++-multilib gcc-multilib \
-            git git-lfs gnupg gperf imagemagick lib32ncurses5-dev lib32readline-dev \
+            bc bison build-essential ccache cpio curl flex g++-multilib gcc-multilib \
+            git git-lfs gnupg gperf imagemagick kmod lib32ncurses5-dev lib32readline-dev \
             lib32z1-dev liblz4-tool libncurses5 libncurses5-dev libsdl1.2-dev \
             libssl-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool \
             squashfs-tools xsltproc zip zlib1g-dev python-is-python3 python3-mako
@@ -74,21 +74,21 @@ jobs:
           repo init --depth=1 -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git -b twrp-12.1
           repo sync -c --no-clone-bundle --no-tags --optimized-fetch --prune -j$(nproc --all)
 
-      - name: Clone Sony dora & Kernel 4.19 source trees
+      - name: Clone Sony dora sources & Kernel 4.19 tree
         run: |
           cd ~/twrp
-          mkdir -p .repo/local_manifests device/sony hardware/sony vendor kernel/sony
+          mkdir -p .repo/local_manifests kernel/sony "$HOME/twrp-sources/device/sony" "$HOME/twrp-sources/hardware/sony" "$HOME/twrp-sources/vendor"
           cp "$GITHUB_WORKSPACE/ci-config/local_manifests/roomservice.xml" .repo/local_manifests/roomservice.xml
-          git clone --depth=1 -b "Lineageos-23.2" "https://github.com/sbot110/android_device_sony_dora.git" "device/sony/dora"
-          git clone --depth=1 -b "Lineageos-23.2" "https://github.com/sbot110/android_device_sony_tone-common.git" "device/sony/tone-common"
-          git clone --depth=1 -b "Lineageos-23.2" "https://github.com/sbot110/android_hardware_sony_thermanager.git" "hardware/sony/thermanager"
-          git clone --depth=1 -b "Lineageos-23.2" "https://github.com/sbot110/android_vendor_sony.git" "vendor/sony"
           git clone --depth=1 -b "kernel-4.19-701905467803253630" "https://github.com/sbot110/android_kernel_sony_msm8996.git" "kernel/sony/msm8996-4.19"
+          git clone --depth=1 -b "Lineageos-23.2" "https://github.com/sbot110/android_device_sony_dora.git" "$HOME/twrp-sources/device/sony/dora"
+          git clone --depth=1 -b "Lineageos-23.2" "https://github.com/sbot110/android_device_sony_tone-common.git" "$HOME/twrp-sources/device/sony/tone-common"
+          git clone --depth=1 -b "Lineageos-23.2" "https://github.com/sbot110/android_hardware_sony_thermanager.git" "$HOME/twrp-sources/hardware/sony/thermanager"
+          git clone --depth=1 -b "Lineageos-23.2" "https://github.com/sbot110/android_vendor_sony.git" "$HOME/twrp-sources/vendor/sony"
 
-      - name: Apply TWRP overlay & inline Kernel 4.19 patches
+      - name: Assemble clean TWRP twrp-12.1 device tree for dora
         run: |
           chmod +x "$GITHUB_WORKSPACE/ci-config/scripts/prepare_twrp_tree.sh"
-          bash "$GITHUB_WORKSPACE/ci-config/scripts/prepare_twrp_tree.sh" ~/twrp
+          bash "$GITHUB_WORKSPACE/ci-config/scripts/prepare_twrp_tree.sh" ~/twrp "$HOME/twrp-sources"
 
       - name: Compile TWRP (twrp_dora-eng) with Kernel 4.19
         env:
@@ -104,9 +104,9 @@ jobs:
           lunch "${{ github.event.inputs.lunch_target || 'twrp_dora-eng' }}"
           set -u
           if command -v mka >/dev/null 2>&1; then
-            mka recoveryimage -j$(nproc --all)
+            mka recoveryimage
           else
-            m recoveryimage -j$(nproc --all)
+            m recoveryimage
           fi
 
       - name: Package recovery image
