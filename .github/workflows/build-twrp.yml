@@ -7,8 +7,12 @@ on:
         description: "Lunch target"
         required: true
         default: "twrp_dora-eng"
+      kernel_branch:
+        description: "Kernel branch (kernel-4.19-701905467803253630 with TWRP fbdev recovery patch)"
+        required: true
+        default: "kernel-4.19-701905467803253630"
       kernel_config:
-        description: "Kernel 4.19 defconfig"
+        description: "Kernel defconfig"
         required: true
         default: "tone_dora_defconfig"
 
@@ -71,7 +75,7 @@ jobs:
           cd ~/twrp
           mkdir -p .repo/local_manifests kernel/sony "$HOME/twrp-sources/device/sony" "$HOME/twrp-sources/hardware/sony" "$HOME/twrp-sources/vendor"
           cp "$GITHUB_WORKSPACE/ci-config/local_manifests/roomservice.xml" .repo/local_manifests/roomservice.xml
-          git clone --depth=1 -b "kernel-4.19-701905467803253630" "https://github.com/sbot110/android_kernel_sony_msm8996.git" "kernel/sony/msm8996-4.19"
+          git clone --depth=1 -b "${{ github.event.inputs.kernel_branch || 'kernel-4.19-701905467803253630' }}" "https://github.com/sbot110/android_kernel_sony_msm8996.git" "kernel/sony/msm8996"
           git clone --depth=1 -b "Lineageos-23.2" "https://github.com/sbot110/android_device_sony_dora.git" "$HOME/twrp-sources/device/sony/dora"
           git clone --depth=1 -b "Lineageos-23.2" "https://github.com/sbot110/android_device_sony_tone-common.git" "$HOME/twrp-sources/device/sony/tone-common"
           git clone --depth=1 -b "Lineageos-23.2" "https://github.com/sbot110/android_hardware_sony_thermanager.git" "$HOME/twrp-sources/hardware/sony/thermanager"

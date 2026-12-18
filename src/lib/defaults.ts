@@ -60,7 +60,7 @@ export const DEFAULT_BUILD_CONFIG: BuildConfigState = {
   manifestUrl: 'https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git',
   lunchTarget: 'twrp_dora-eng',
   kernelBuildMode: 'inline-source',
-  kernelSourcePath: 'kernel/sony/msm8996-4.19',
+  kernelSourcePath: 'kernel/sony/msm8996',
   kernelConfig: 'tone_dora_defconfig',
   kernelCompiler: 'clang-r416183b',
   kernelImageName: 'Image.gz-dtb',

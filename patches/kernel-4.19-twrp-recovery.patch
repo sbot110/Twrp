@@ -1,0 +1,58 @@
+From: TWRP Build Studio <builder@users.noreply.github.com>
+Subject: [PATCH] msm: mdss: fix fbdev mmap power cycle and backlight unlock for TWRP
+
+1. Remove spurious mdss_fb_blank_blank(POWER_OFF) + mdss_fb_blank_unblank()
+   inside mdss_fb_fbmem_ion_mmap(), which tore down the panel mid-mmap
+   after open("/dev/graphics/fb0") already unblanked it and reset
+   mfd->allow_bl_update = false.
+2. In mdss_fb_update_backlight(), unlock mfd->allow_bl_update after the
+   first frame commit even when unset_bl_level == U32_MAX, so recovery
+   (which calls FBIOPAN_DISPLAY before writing sysfs lcd-backlight) can
+   immediately enable the backlight instead of latching dark forever.
+3. Guard mdss_smmu_dma_buf_attach() with IS_ERR_OR_NULL().
+
+---
+ drivers/video/fbdev/msm/mdss_fb.c | 13 +++++++------
+ 1 file changed, 7 insertions(+), 6 deletions(-)
+
+diff --git a/drivers/video/fbdev/msm/mdss_fb.c b/drivers/video/fbdev/msm/mdss_fb.c
+index 111111111111..222222222222 100644
+--- a/drivers/video/fbdev/msm/mdss_fb.c
++++ b/drivers/video/fbdev/msm/mdss_fb.c
+@@ -1807,10 +1807,13 @@ void mdss_fb_update_backlight(struct msm_fb_data_type *mfd)
+ 	struct mdss_panel_data *pdata;
+ 	u32 temp;
+ 	bool bl_notify = false;
+ 
+-	if (mfd->unset_bl_level == U32_MAX)
++	mutex_lock(&mfd->bl_lock);
++	if (mfd->unset_bl_level == U32_MAX) {
++		mfd->allow_bl_update = true;
++		mutex_unlock(&mfd->bl_lock);
+ 		return;
+-	mutex_lock(&mfd->bl_lock);
++	}
+ 	if (!mfd->allow_bl_update) {
+ 		pdata = dev_get_platdata(&mfd->pdev->dev);
+ 		if ((pdata) && (pdata->set_backlight)) {
+@@ -2264,8 +2267,8 @@ static int mdss_fb_alloc_fb_ion_memory(struct msm_fb_data_type *mfd,
+ 
+ 		mfd->fb_attachment = mdss_smmu_dma_buf_attach(mfd->fbmem_buf,
+ 				&mfd->pdev->dev, domain);
+-		if (IS_ERR(mfd->fb_attachment)) {
+-			rc = PTR_ERR(mfd->fb_attachment);
++		if (IS_ERR_OR_NULL(mfd->fb_attachment)) {
++			rc = mfd->fb_attachment ? PTR_ERR(mfd->fb_attachment) : -ENODEV;
+ 			goto err_put;
+ 		}
+ 
+@@ -2362,9 +2365,6 @@ static int mdss_fb_fbmem_ion_mmap(struct fb_info *info,
+ 		return -EOVERFLOW;
+ 	}
+ 
+-	mdss_fb_blank_blank(mfd, MDSS_PANEL_POWER_OFF);
+-	mdss_fb_blank_unblank(mfd);
+-
+ 	if (!mfd->fbi->screen_base) {
+ 		rc = mdss_fb_alloc_fb_ion_memory(mfd, fb_size);
+ 		if (rc < 0) {

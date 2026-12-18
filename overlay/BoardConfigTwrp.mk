@@ -31,7 +31,7 @@ BOARD_KERNEL_PAGESIZE := 4096
 BOARD_KERNEL_TAGS_OFFSET := 0x01E00000
 BOARD_RAMDISK_OFFSET := 0x02000000
 BOARD_MKBOOTIMG_ARGS += --ramdisk_offset $(BOARD_RAMDISK_OFFSET) --tags_offset $(BOARD_KERNEL_TAGS_OFFSET)
-BOARD_KERNEL_CMDLINE := androidboot.hardware=qcom androidboot.serialconsole=0 ehci-hcd.park=3 cma=64M@0-0xffffffff coherent_pool=2M zram.backend=z3fold loop.max_part=8 androidboot.selinux=permissive
+BOARD_KERNEL_CMDLINE := androidboot.hardware=qcom androidboot.serialconsole=0 ehci-hcd.park=3 cma=64M@0-0xffffffff coherent_pool=2M zram.backend=z3fold loop.max_part=8 androidboot.selinux=permissive androidboot.init_fatal_panic=true panic=5 loglevel=4 lpm_levels.sleep_disabled=1 mem_sleep_default=s2idle
 
 # Partitions (A-only layout from dora/BoardConfig.mk & tone-common)
 BOARD_BOOTIMAGE_PARTITION_SIZE := 67108864
@@ -43,14 +43,13 @@ BOARD_VENDORIMAGE_PARTITION_SIZE := 419430400
 BOARD_VENDORIMAGE_FILE_SYSTEM_TYPE := ext4
 TARGET_COPY_OUT_VENDOR := vendor
 BOARD_FLASH_BLOCK_SIZE := 262144
-BOARD_RAMDISK_USE_XZ := true
 TARGET_USERIMAGES_USE_EXT4 := true
 TARGET_USERIMAGES_USE_F2FS := true
 
-# Kernel 4.19 build configuration
+# Kernel 4.19 build configuration (Clang r416183b)
 BOARD_KERNEL_IMAGE_NAME := Image.gz-dtb
 TARGET_KERNEL_CONFIG := tone_dora_defconfig
-TARGET_KERNEL_SOURCE := kernel/sony/msm8996-4.19
+TARGET_KERNEL_SOURCE := kernel/sony/msm8996
 TARGET_KERNEL_ARCH := arm64
 TARGET_KERNEL_HEADER_ARCH := arm64
 TARGET_KERNEL_CLANG_COMPILE := true
@@ -65,6 +64,9 @@ TW_BRIGHTNESS_PATH := "/sys/class/leds/lcd-backlight/brightness"
 TW_MAX_BRIGHTNESS := 255
 TW_DEFAULT_BRIGHTNESS := 160
 TW_INPUT_BLACKLIST := "hbtp_vm"
+TW_NO_SCREEN_BLANK := true
+TW_FBIOPAN := true
+TW_EXCLUDE_DEFAULT_USB_INIT := true
 TW_USE_TOOLBOX := true
 TARGET_RECOVERY_QCOM_RTC_FIX := true
 TW_INCLUDE_NTFS_3G := true
@@ -78,7 +80,7 @@ TW_INCLUDE_FBE_METADATA_DECRYPT := true
 BOARD_USES_QCOM_FBE_DECRYPTION := true
 TW_USE_FSCRYPT_POLICY := 1
 
-# Recovery fstab (valid Android fstab v2 copied from tone-common + twrp.flags in recovery/root/system/etc/)
+# Recovery fstab
 TARGET_RECOVERY_FSTAB := device/sony/dora/recovery/root/system/etc/recovery.fstab
 
 ALLOW_MISSING_DEPENDENCIES := true

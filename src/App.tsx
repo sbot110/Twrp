@@ -22,8 +22,8 @@ import type {
   RepoSpec,
 } from './types/twrp';
 
-const STORAGE_CONFIG_KEY = 'twrp_studio_dora_config_v1';
-const STORAGE_REPOS_KEY = 'twrp_studio_dora_repos_v1';
+const STORAGE_CONFIG_KEY = 'twrp_studio_dora_config_v2';
+const STORAGE_REPOS_KEY = 'twrp_studio_dora_repos_v2';
 const STORAGE_THEME_KEY = 'twrp_studio_dora_theme_v1';
 
 function loadStoredConfig(): BuildConfigState {

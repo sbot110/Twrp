@@ -45,6 +45,7 @@ TARGET_VENDOR := sony
 # USB configfs & recovery properties (from tone-common)
 PRODUCT_PROPERTY_OVERRIDES += \\
     ro.usb.pid_suffix=1df \\
+    sys.usb.configfs=1 \\
     sys.usb.controller=6a00000.dwc3
 `;
 }
@@ -84,7 +85,7 @@ export function generateBoardConfigTwrp(config: BuildConfigState): string {
     'BOARD_KERNEL_TAGS_OFFSET := 0x01E00000',
     'BOARD_RAMDISK_OFFSET := 0x02000000',
     'BOARD_MKBOOTIMG_ARGS += --ramdisk_offset $(BOARD_RAMDISK_OFFSET) --tags_offset $(BOARD_KERNEL_TAGS_OFFSET)',
-    'BOARD_KERNEL_CMDLINE := androidboot.hardware=qcom androidboot.serialconsole=0 ehci-hcd.park=3 cma=64M@0-0xffffffff coherent_pool=2M zram.backend=z3fold loop.max_part=8 androidboot.selinux=permissive',
+    'BOARD_KERNEL_CMDLINE := androidboot.hardware=qcom androidboot.serialconsole=0 ehci-hcd.park=3 cma=64M@0-0xffffffff coherent_pool=2M zram.backend=z3fold loop.max_part=8 androidboot.selinux=permissive androidboot.init_fatal_panic=true panic=5 loglevel=4 lpm_levels.sleep_disabled=1 mem_sleep_default=s2idle',
     '',
     '# Partitions (A-only layout from dora/BoardConfig.mk & tone-common)',
     'BOARD_BOOTIMAGE_PARTITION_SIZE := 67108864',
@@ -96,7 +97,6 @@ export function generateBoardConfigTwrp(config: BuildConfigState): string {
     'BOARD_VENDORIMAGE_FILE_SYSTEM_TYPE := ext4',
     'TARGET_COPY_OUT_VENDOR := vendor',
     'BOARD_FLASH_BLOCK_SIZE := 262144',
-    'BOARD_RAMDISK_USE_XZ := true',
     'TARGET_USERIMAGES_USE_EXT4 := true',
     'TARGET_USERIMAGES_USE_F2FS := true',
     '',
@@ -145,6 +145,9 @@ export function generateBoardConfigTwrp(config: BuildConfigState): string {
     `TW_MAX_BRIGHTNESS := ${config.maxBrightness}`,
     `TW_DEFAULT_BRIGHTNESS := ${config.defaultBrightness}`,
     'TW_INPUT_BLACKLIST := "hbtp_vm"',
+    'TW_NO_SCREEN_BLANK := true',
+    'TW_FBIOPAN := true',
+    'TW_EXCLUDE_DEFAULT_USB_INIT := true',
     'TW_USE_TOOLBOX := true',
   );
 
@@ -292,8 +295,23 @@ if [ -f "\${DORA_SRC}/prebuilt/kernel419/${config.kernelImageName}" ]; then
   mkdir -p "\${DEVICE_DIR}/prebuilt/kernel419"
   cp "\${DORA_SRC}/prebuilt/kernel419/${config.kernelImageName}" "\${DEVICE_DIR}/prebuilt/kernel419/${config.kernelImageName}"
 fi`
-    : `# Inline kernel 4.19 build verified at \${WORKSPACE_DIR}/${config.kernelSourcePath}
-ls -la "\${WORKSPACE_DIR}/${config.kernelSourcePath}/arch/arm64/configs/${config.kernelConfig}"`
+    : `# Apply TWRP recovery kernel 4.19 patches cleanly
+KERNEL_DIR="\${WORKSPACE_DIR}/${config.kernelSourcePath}"
+if [ -d "\${ROOT_DIR}/patches" ] && [ -d "\${KERNEL_DIR}/.git" ]; then
+  for patch_file in "\${ROOT_DIR}"/patches/*.patch; do
+    [ -e "\${patch_file}" ] || continue
+    if git -C "\${KERNEL_DIR}" apply --reverse --check "\${patch_file}" >/dev/null 2>&1; then
+      echo ">>> Kernel patch already applied: $(basename "\${patch_file}")"
+    else
+      echo ">>> Applying kernel patch: $(basename "\${patch_file}")"
+      git -C "\${KERNEL_DIR}" apply --check "\${patch_file}"
+      git -C "\${KERNEL_DIR}" apply "\${patch_file}"
+    fi
+  done
+fi
+
+# Verify inline kernel defconfig exists
+ls -la "\${KERNEL_DIR}/arch/arm64/configs/${config.kernelConfig}"`
 }
 
 # 3. Stage selected recovery crypto/QSEE blobs from vendor/sony without LineageOS 23.2 Android.bp conflicts
@@ -333,7 +351,7 @@ export function generateGithubWorkflow(
     .join('\n');
 
   const kernelCloneLine = kernelRepo
-    ? `          git clone --depth=1 -b "${kernelRepo.branch}" "https://github.com/${kernelRepo.owner}/${kernelRepo.repo}.git" "${config.kernelSourcePath}"`
+    ? `          git clone --depth=1 -b "\${{ github.event.inputs.kernel_branch || '${kernelRepo.branch}' }}" "https://github.com/${kernelRepo.owner}/${kernelRepo.repo}.git" "${config.kernelSourcePath}"`
     : '';
 
   return `name: Build TWRP (${config.twrpBranch}) for ${codename}
@@ -345,8 +363,12 @@ on:
         description: "Lunch target"
         required: true
         default: "${config.lunchTarget}"
+      kernel_branch:
+        description: "Kernel branch (kernel-4.19-701905467803253630 with TWRP fbdev recovery patch)"
+        required: true
+        default: "${kernelRepo?.branch || 'kernel-4.19-701905467803253630'}"
       kernel_config:
-        description: "Kernel 4.19 defconfig"
+        description: "Kernel defconfig"
         required: true
         default: "${config.kernelConfig}"
 
@@ -516,6 +538,68 @@ fastboot reboot recovery
 `;
 }
 
+export function generateKernelPatch(): string {
+  return `From: TWRP Build Studio <builder@users.noreply.github.com>
+Subject: [PATCH] msm: mdss: fix fbdev mmap power cycle and backlight unlock for TWRP
+
+1. Remove spurious mdss_fb_blank_blank(POWER_OFF) + mdss_fb_blank_unblank()
+   inside mdss_fb_fbmem_ion_mmap(), which tore down the panel mid-mmap
+   after open("/dev/graphics/fb0") already unblanked it and reset
+   mfd->allow_bl_update = false.
+2. In mdss_fb_update_backlight(), unlock mfd->allow_bl_update after the
+   first frame commit even when unset_bl_level == U32_MAX, so recovery
+   (which calls FBIOPAN_DISPLAY before writing sysfs lcd-backlight) can
+   immediately enable the backlight instead of latching dark forever.
+3. Guard mdss_smmu_dma_buf_attach() with IS_ERR_OR_NULL().
+
+---
+ drivers/video/fbdev/msm/mdss_fb.c | 13 +++++++------
+ 1 file changed, 7 insertions(+), 6 deletions(-)
+
+diff --git a/drivers/video/fbdev/msm/mdss_fb.c b/drivers/video/fbdev/msm/mdss_fb.c
+index 111111111111..222222222222 100644
+--- a/drivers/video/fbdev/msm/mdss_fb.c
++++ b/drivers/video/fbdev/msm/mdss_fb.c
+@@ -1807,10 +1807,13 @@ void mdss_fb_update_backlight(struct msm_fb_data_type *mfd)
+ 	struct mdss_panel_data *pdata;
+ 	u32 temp;
+ 	bool bl_notify = false;
+ 
+-	if (mfd->unset_bl_level == U32_MAX)
++	mutex_lock(&mfd->bl_lock);
++	if (mfd->unset_bl_level == U32_MAX) {
++		mfd->allow_bl_update = true;
++		mutex_unlock(&mfd->bl_lock);
+ 		return;
+-	mutex_lock(&mfd->bl_lock);
++	}
+ 	if (!mfd->allow_bl_update) {
+ 		pdata = dev_get_platdata(&mfd->pdev->dev);
+ 		if ((pdata) && (pdata->set_backlight)) {
+@@ -2264,8 +2267,8 @@ static int mdss_fb_alloc_fb_ion_memory(struct msm_fb_data_type *mfd,
+ 
+ 		mfd->fb_attachment = mdss_smmu_dma_buf_attach(mfd->fbmem_buf,
+ 				&mfd->pdev->dev, domain);
+-		if (IS_ERR(mfd->fb_attachment)) {
+-			rc = PTR_ERR(mfd->fb_attachment);
++		if (IS_ERR_OR_NULL(mfd->fb_attachment)) {
++			rc = mfd->fb_attachment ? PTR_ERR(mfd->fb_attachment) : -ENODEV;
+ 			goto err_put;
+ 		}
+ 
+@@ -2362,9 +2365,6 @@ static int mdss_fb_fbmem_ion_mmap(struct fb_info *info,
+ 		return -EOVERFLOW;
+ 	}
+ 
+-	mdss_fb_blank_blank(mfd, MDSS_PANEL_POWER_OFF);
+-	mdss_fb_blank_unblank(mfd);
+-
+ 	if (!mfd->fbi->screen_base) {
+ 		rc = mdss_fb_alloc_fb_ion_memory(mfd, fb_size);
+ 		if (rc < 0) {
+`;
+}
+
 export function generateAllFiles(
   repos: RepoSpec[],
   config: BuildConfigState,
@@ -526,7 +610,7 @@ export function generateAllFiles(
       label: 'build-twrp.yml',
       language: 'yaml',
       description:
-        'Полный GitHub Actions пайплайн: очистка раннера, синхронизация twrp-12.1, клонирование 5 веток, изоляция LineageOS 23.2 ROM-деревьев, сборка ядра 4.19 и публикация recovery.img.',
+        'Полный GitHub Actions пайплайн: очистка раннера, синхронизация twrp-12.1, клонирование 5 веток, изоляция LineageOS 23.2 ROM-деревьев, патч и сборка ядра 4.19 и публикация recovery.img.',
       content: generateGithubWorkflow(repos, config),
     },
     {
@@ -542,8 +626,16 @@ export function generateAllFiles(
       label: 'prepare_twrp_tree.sh',
       language: 'bash',
       description:
-        'Собирает чистое дерево device/sony/dora для TWRP 12.1 из 5 исходных репозиториев без конфликтующих ROM-зависимостей LineageOS 23.2.',
+        'Собирает чистое дерево device/sony/dora для TWRP 12.1 и применяет патч дисплея для ядра 4.19 без конфликтующих ROM-зависимостей.',
       content: generatePrepareScript(config),
+    },
+    {
+      path: 'patches/kernel-4.19-twrp-recovery.patch',
+      label: 'kernel-4.19-twrp-recovery.patch',
+      language: 'diff',
+      description:
+        'Патч drivers/video/fbdev/msm/mdss_fb.c для ядра 4.19: убирает сброс питания панели при mmap и разблокирует подсветку в recovery.',
+      content: generateKernelPatch(),
     },
     {
       path: `overlay/twrp_${config.deviceCodename}.mk`,
@@ -558,7 +650,7 @@ export function generateAllFiles(
       label: 'BoardConfigTwrp.mk',
       language: 'makefile',
       description:
-        'Полный BoardConfig.mk для TWRP 12.1: архитектура msm8996, смещения mkbootimg, лимит 64 МБ, сборка ядра 4.19 (tone_dora_defconfig) и FBE.',
+        'Полный BoardConfig.mk для TWRP 12.1: архитектура msm8996, TW_FBIOPAN, смещения mkbootimg, сборка ядра 4.19 (tone_dora_defconfig) и FBE.',
       content: generateBoardConfigTwrp(config),
     },
     {

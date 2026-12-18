@@ -94,7 +94,7 @@ export interface BuildConfigState {
 export interface GeneratedFile {
   path: string;
   label: string;
-  language: 'yaml' | 'xml' | 'makefile' | 'bash' | 'fstab' | 'markdown';
+  language: 'yaml' | 'xml' | 'makefile' | 'bash' | 'fstab' | 'markdown' | 'diff';
   description: string;
   content: string;
 }

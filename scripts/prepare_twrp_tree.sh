@@ -66,8 +66,23 @@ if [ -f "${DORA_SRC}/idc/clearpad.idc" ]; then
   cp "${DORA_SRC}/idc/clearpad.idc" "${DEVICE_DIR}/recovery/root/vendor/usr/idc/clearpad.idc"
 fi
 
-# Verify inline kernel 4.19 defconfig exists
-ls -la "${WORKSPACE_DIR}/kernel/sony/msm8996-4.19/arch/arm64/configs/tone_dora_defconfig"
+# Apply TWRP recovery kernel 4.19 patches cleanly
+KERNEL_DIR="${WORKSPACE_DIR}/kernel/sony/msm8996"
+if [ -d "${ROOT_DIR}/patches" ] && [ -d "${KERNEL_DIR}/.git" ]; then
+  for patch_file in "${ROOT_DIR}"/patches/*.patch; do
+    [ -e "${patch_file}" ] || continue
+    if git -C "${KERNEL_DIR}" apply --reverse --check "${patch_file}" >/dev/null 2>&1; then
+      echo ">>> Kernel patch already applied: $(basename "${patch_file}")"
+    else
+      echo ">>> Applying kernel patch: $(basename "${patch_file}")"
+      git -C "${KERNEL_DIR}" apply --check "${patch_file}"
+      git -C "${KERNEL_DIR}" apply "${patch_file}"
+    fi
+  done
+fi
+
+# Verify inline kernel defconfig exists
+ls -la "${KERNEL_DIR}/arch/arm64/configs/tone_dora_defconfig"
 
 # 3. Stage selected recovery crypto/QSEE blobs from vendor/sony without LineageOS 23.2 Android.bp conflicts
 VENDOR_TONE="${VENDOR_SRC}/tone-common/proprietary/vendor"

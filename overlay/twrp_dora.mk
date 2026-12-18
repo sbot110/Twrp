@@ -19,4 +19,5 @@ TARGET_VENDOR := sony
 # USB configfs & recovery properties (from tone-common)
 PRODUCT_PROPERTY_OVERRIDES += \
     ro.usb.pid_suffix=1df \
+    sys.usb.configfs=1 \
     sys.usb.controller=6a00000.dwc3
